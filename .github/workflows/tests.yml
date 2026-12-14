@@ -19,5 +19,5 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install -r requirements.txt -r requirements-ui.txt
       - run: python -B -m unittest discover -s tests -v
-      - run: python -B -m experiments.bandit --episodes-per-pair 60 --evaluation-per-profile 80 --dataset-out /tmp/bandit_feedback.csv --model-out /tmp/bandit_model.json > /tmp/bandit_results.json
+      - run: python -B -m experiments.bandit --episodes-per-profile 180 --evaluation-per-profile 80 --dataset-out /tmp/bandit_feedback.csv --model-out /tmp/bandit_model.json > /tmp/bandit_results.json
       - run: python -c "import json; r=json.load(open('/tmp/bandit_results.json')); print(json.dumps({'dataset': r['dataset'], 'policies': r['evaluation']['policies'], 'online_adaptation': r['online_adaptation'], 'examples': r['examples']}, ensure_ascii=False, indent=2))"

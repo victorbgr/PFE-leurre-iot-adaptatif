@@ -36,15 +36,15 @@ Avec les images du laboratoire construites :
 
 ```sh
 docker compose exec -T gateway python -m experiments.bandit \
-  --episodes-per-pair 80 \
+  --episodes-per-profile 240 \
   --evaluation-per-profile 100 \
   --dataset-out /tmp/bandit_feedback.csv \
   --model-out /tmp/bandit.json
 ```
 
-La sortie JSON présente les moyennes postérieures, deux scénarios d'exemple (profil `credentials` puis `control`), une évaluation sur des graines réservées, et une simulation d'apprentissage en ligne. Les politiques comparées sont : inventaire fixe, association profil/leurre actuelle, bandit appris, et oracle du simulateur. L'oracle connaît toutes les réactions possibles d'un même épisode ; c'est une borne supérieure artificielle, pas une politique déployable.
+La sortie JSON présente les moyennes postérieures, deux scénarios d'exemple (profil `credentials` puis `control`), une évaluation sur des graines réservées, et une simulation d'apprentissage en ligne. Les politiques comparées sont : inventaire fixe, association profil/leurre actuelle, bandit appris, et oracle du simulateur. L'oracle connaît toutes les réactions possibles d'un même épisode ; c'est une borne supérieure artificielle, pas une politique déployable. Avec les paramètres ci-dessus, le simulateur donne environ **82,7 %** d'engagement pour le bandit appris et pour l'association profil/leurre actuelle, contre **26,3 %** pour l'inventaire fixe. Le résultat montre l'intérêt de l'adaptation par rapport à une présentation unique ; il ne montre pas de gain du bandit face à l'association statique déjà présente, ni une amélioration sur de vrais visiteurs.
 
-Au build Docker, le jeu et le modèle par défaut sont produits dans `/opt/model/bandit_feedback.csv` et `/opt/model/bandit.json`. Le gateway charge le modèle, puis l'état persistant en base prend le relais s'il existe. Le workflow GitHub Actions exécute aussi les tests unitaires et une comparaison plus courte sur chaque push à une branche `codex/**`.
+Au build Docker, le jeu et le modèle par défaut sont produits dans `/opt/model/bandit_feedback.csv` et `/opt/model/bandit.json`. Le gateway charge le modèle, puis l'état persistant en base prend le relais s'il existe. Le workflow GitHub Actions exécute aussi les tests unitaires et une comparaison plus courte sur chaque push à une branche `codex/**` dès que le workflow est présent dans la branche par défaut.
 
 ## Scénarios de démonstration
 

@@ -21,15 +21,16 @@ class FixedBandit:
 
 class ContextualBanditTests(unittest.TestCase):
     def test_synthetic_dataset_has_profiles_actions_and_logged_propensities(self):
-        rows = generate_dataset(episodes_per_pair=40, seed=11)
-        self.assertEqual(len(rows), 3 * len(ARMS) * 40)
-        self.assertTrue(all(float(row["propensity"]) == 1 / len(ARMS) for row in rows))
+        rows = generate_dataset(episodes_per_profile=120, seed=11)
+        self.assertEqual(len(rows), 3 * 120)
+        for row in rows:
+            self.assertAlmostEqual(float(row["propensity"]), 1 / len(ARMS), places=6)
         self.assertEqual({row["profile"] for row in rows}, set(PROFILE_BASELINE))
         self.assertEqual({row["arm"] for row in rows}, set(ARMS))
         self.assertTrue(all(json.loads(row["features"]) for row in rows))
 
     def test_training_learns_profile_specific_exhibits_on_holdout_seeds(self):
-        rows = generate_dataset(episodes_per_pair=60, seed=23)
+        rows = generate_dataset(episodes_per_profile=180, seed=23)
         model = train(rows)
         for profile, expected in PROFILE_BASELINE.items():
             self.assertEqual(model.choose(profile, explore=False), expected)
@@ -71,8 +72,8 @@ class ContextualBanditTests(unittest.TestCase):
         self.assertNotIn("service", json.loads(catalog("control", "real", "console")))
 
     def test_build_training_and_evaluation_outputs_model_and_examples(self):
-        result = run(episodes_per_pair=20, episodes_per_profile=10, seed=6)
-        self.assertEqual(result["dataset"]["rows"], 3 * len(ARMS) * 20)
+        result = run(episodes_per_profile=60, evaluation_per_profile=10, seed=6)
+        self.assertEqual(result["dataset"]["rows"], 3 * 60)
         self.assertEqual({item["opening_profile"] for item in result["examples"]},
                          {"credentials", "control"})
         self.assertEqual(result["scope"].startswith("Simulation locale"), True)

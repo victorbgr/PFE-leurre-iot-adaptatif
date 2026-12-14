@@ -11,7 +11,7 @@ FROM mqtt-deps AS core
 COPY lab ./lab
 COPY experiments ./experiments
 RUN mkdir -p /opt/model && python -m experiments.bandit \
-    --episodes-per-pair 80 --evaluation-per-profile 100 \
+    --episodes-per-profile 240 --evaluation-per-profile 100 \
     --dataset-out /opt/model/bandit_feedback.csv \
     --model-out /opt/model/bandit.json > /opt/model/bandit_evaluation.json
 USER 10001:10001

@@ -128,10 +128,10 @@ def simulate_scenario(profile, arm, seed):
     }
 
 
-def generate_dataset(episodes_per_pair=80, seed=17):
-    """Create balanced randomized context/arm/reward logs with logged propensities."""
-    if episodes_per_pair < 1:
-        raise ValueError("episodes_per_pair doit être positif.")
+def generate_dataset(episodes_per_profile=240, seed=17):
+    """Create uniform randomized context/arm/reward logs with logged propensities."""
+    if episodes_per_profile < 1:
+        raise ValueError("episodes_per_profile doit être positif.")
     rng = random.Random(seed)
     rows = []
     index = 0
@@ -139,7 +139,7 @@ def generate_dataset(episodes_per_pair=80, seed=17):
     for profile in PROFILES:
         # Draw independently with replacement so the logged propensity is
         # exactly the behavior policy's probability for each decision.
-        for _ in range(len(ARMS) * episodes_per_pair):
+        for _ in range(episodes_per_profile):
             arm = rng.choice(ARMS)
             sample_seed = seed * 100_000 + index
             history = scenario_history(profile)
@@ -256,9 +256,9 @@ def examples(model, seed=91_000):
     return output
 
 
-def run(episodes_per_pair=80, episodes_per_profile=100, seed=17,
+def run(episodes_per_profile=240, evaluation_per_profile=100, seed=17,
         dataset_out=None, model_out=None):
-    rows = generate_dataset(episodes_per_pair, seed)
+    rows = generate_dataset(episodes_per_profile, seed)
     model = train(rows)
     if dataset_out:
         save_dataset(rows, dataset_out)
@@ -270,7 +270,7 @@ def run(episodes_per_pair=80, episodes_per_profile=100, seed=17,
                     "feedback": "reward=1 si au moins deux interactions utiles suivent l'exposition du leurre"},
         "posterior_means": {profile: {arm: round(model.mean(profile, arm), 4) for arm in ARMS}
                             for profile in PROFILES},
-        "evaluation": evaluate(model, episodes_per_profile, seed=seed + 100_000),
+        "evaluation": evaluate(model, evaluation_per_profile, seed=seed + 100_000),
         "online_adaptation": online_adaptation(seed=seed + 150_000),
         "examples": examples(model, seed=seed + 200_000),
         "scope": "Simulation locale sur scénarios scriptés; les récompenses ne sont pas des mesures de visiteurs.",
@@ -279,17 +279,19 @@ def run(episodes_per_pair=80, episodes_per_profile=100, seed=17,
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--episodes-per-pair", type=int, default=80)
+    parser.add_argument("--episodes-per-profile", "--episodes-per-pair",
+                        dest="episodes_per_profile", type=int, default=240,
+                        help="Nombre de décisions par profil (tirage uniforme des leurres).")
     parser.add_argument("--evaluation-per-profile", type=int, default=100)
     parser.add_argument("--seed", type=int, default=17)
     parser.add_argument("--dataset-out", default=None, help="Exporter le jeu de traces synthétiques en CSV.")
     parser.add_argument("--model-out", default=None, help="Enregistrer les postérieurs Beta entraînés en JSON.")
     args = parser.parse_args()
-    if not 1 <= args.episodes_per_pair <= 100_000:
-        parser.error("--episodes-per-pair doit être compris entre 1 et 100000.")
+    if not 1 <= args.episodes_per_profile <= 100_000:
+        parser.error("--episodes-per-profile doit être compris entre 1 et 100000.")
     if not 1 <= args.evaluation_per_profile <= 100_000:
         parser.error("--evaluation-per-profile doit être compris entre 1 et 100000.")
-    print(json.dumps(run(args.episodes_per_pair, args.evaluation_per_profile, args.seed,
+    print(json.dumps(run(args.episodes_per_profile, args.evaluation_per_profile, args.seed,
                          args.dataset_out, args.model_out), ensure_ascii=False, indent=2))
 
 
