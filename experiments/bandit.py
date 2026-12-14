@@ -173,6 +173,20 @@ def save_dataset(rows, path):
         writer.writerows(rows)
 
 
+def load_dataset(path):
+    """Load a committed or exported synthetic feedback CSV."""
+    with Path(path).open("r", encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    if not rows or any(not row.get("profile") or not row.get("arm") for row in rows):
+        raise ValueError("Le jeu de données bandit est vide ou invalide.")
+    for row in rows:
+        if row["profile"] not in PROFILES or row["arm"] not in ARMS:
+            raise ValueError("Profil ou leurre inconnu dans le jeu de données.")
+        if int(row["reward"]) not in (0, 1):
+            raise ValueError("Les récompenses doivent être binaires.")
+    return rows
+
+
 def train(rows):
     model = ContextualBandit(seed=17)
     for row in rows:
@@ -257,8 +271,8 @@ def examples(model, seed=91_000):
 
 
 def run(episodes_per_profile=240, evaluation_per_profile=100, seed=17,
-        dataset_out=None, model_out=None):
-    rows = generate_dataset(episodes_per_profile, seed)
+        dataset_out=None, model_out=None, dataset_in=None):
+    rows = load_dataset(dataset_in) if dataset_in else generate_dataset(episodes_per_profile, seed)
     model = train(rows)
     if dataset_out:
         save_dataset(rows, dataset_out)
@@ -285,6 +299,7 @@ def main():
     parser.add_argument("--evaluation-per-profile", type=int, default=100)
     parser.add_argument("--seed", type=int, default=17)
     parser.add_argument("--dataset-out", default=None, help="Exporter le jeu de traces synthétiques en CSV.")
+    parser.add_argument("--dataset-in", default=None, help="Entraîner à partir d'un jeu CSV déjà préparé.")
     parser.add_argument("--model-out", default=None, help="Enregistrer les postérieurs Beta entraînés en JSON.")
     args = parser.parse_args()
     if not 1 <= args.episodes_per_profile <= 100_000:
@@ -292,7 +307,8 @@ def main():
     if not 1 <= args.evaluation_per_profile <= 100_000:
         parser.error("--evaluation-per-profile doit être compris entre 1 et 100000.")
     print(json.dumps(run(args.episodes_per_profile, args.evaluation_per_profile, args.seed,
-                         args.dataset_out, args.model_out), ensure_ascii=False, indent=2))
+                         args.dataset_out, args.model_out, args.dataset_in),
+                     ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":

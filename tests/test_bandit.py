@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from experiments.bandit import evaluate, generate_dataset, run, simulate_scenario, train
+from experiments.bandit import evaluate, generate_dataset, load_dataset, run, simulate_scenario, train
 from lab.bandit import ARMS, PROFILE_BASELINE, ContextualBandit
 from lab.contract import CATALOG, CONTROL
 from lab.session import Session, catalog
@@ -37,6 +37,15 @@ class ContextualBanditTests(unittest.TestCase):
         comparison = evaluate(model, episodes_per_profile=20, seed=900)
         self.assertGreater(comparison["policies"]["bandit_appris"]["engagement_rate"],
                            comparison["policies"]["fixed_inventaire"]["engagement_rate"])
+
+    def test_committed_dataset_can_train_the_runtime_model(self):
+        from pathlib import Path
+        dataset = Path(__file__).parents[1] / "experiments" / "data" / "bandit_feedback.csv"
+        rows = load_dataset(dataset)
+        self.assertEqual(len(rows), 720)
+        model = train(rows)
+        for profile, expected in PROFILE_BASELINE.items():
+            self.assertEqual(model.choose(profile, explore=False), expected)
 
     def test_archive_and_console_scenarios_reach_only_the_clone(self):
         credentials = simulate_scenario("credentials", "archives", seed=1)

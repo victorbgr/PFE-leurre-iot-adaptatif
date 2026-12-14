@@ -6,6 +6,8 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 data/
+!experiments/data/
+!experiments/data/*.csv
 *.sqlite*
 *.db
 *.ubj

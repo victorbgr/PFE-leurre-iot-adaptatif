@@ -8,7 +8,7 @@ Le choix est fait une fois par session, à partir du premier profil qui déclenc
 
 ## Données d'entraînement
 
-Il n'existe pas encore de traces de visites réelles avec un retour mesuré après présentation du leurre. Un jeu synthétique est donc généré par `experiments.bandit` en rejouant des ouvertures MQTT dans le vrai moteur de décision et la machine d'état `lab.session.Session`.
+Il n'existe pas encore de traces de visites réelles avec un retour mesuré après présentation du leurre. Le jeu synthétique versionné dans [`experiments/data/bandit_feedback.csv`](../experiments/data/bandit_feedback.csv) contient 720 épisodes reproductibles. Il a été généré par `experiments.bandit` en rejouant des ouvertures MQTT dans le vrai moteur de décision et la machine d'état `lab.session.Session`.
 
 Chaque ligne comprend :
 
@@ -36,7 +36,7 @@ Avec les images du laboratoire construites :
 
 ```sh
 docker compose exec -T gateway python -m experiments.bandit \
-  --episodes-per-profile 240 \
+  --dataset-in experiments/data/bandit_feedback.csv \
   --evaluation-per-profile 100 \
   --dataset-out /tmp/bandit_feedback.csv \
   --model-out /tmp/bandit.json
@@ -44,7 +44,7 @@ docker compose exec -T gateway python -m experiments.bandit \
 
 La sortie JSON présente les moyennes postérieures, deux scénarios d'exemple (profil `credentials` puis `control`), une évaluation sur des graines réservées, et une simulation d'apprentissage en ligne. Les politiques comparées sont : inventaire fixe, association profil/leurre actuelle, bandit appris, et oracle du simulateur. L'oracle connaît toutes les réactions possibles d'un même épisode ; c'est une borne supérieure artificielle, pas une politique déployable. Avec les paramètres ci-dessus, le simulateur donne environ **82,7 %** d'engagement pour le bandit appris et pour l'association profil/leurre actuelle, contre **26,3 %** pour l'inventaire fixe. Le résultat montre l'intérêt de l'adaptation par rapport à une présentation unique ; il ne montre pas de gain du bandit face à l'association statique déjà présente, ni une amélioration sur de vrais visiteurs.
 
-Au build Docker, le jeu et le modèle par défaut sont produits dans `/opt/model/bandit_feedback.csv` et `/opt/model/bandit.json`. Le gateway charge le modèle, puis l'état persistant en base prend le relais s'il existe. Le workflow GitHub Actions exécute aussi les tests unitaires et une comparaison plus courte sur chaque push à une branche `codex/**` dès que le workflow est présent dans la branche par défaut.
+Au build Docker, le CSV versionné sert à entraîner le modèle, puis est recopié dans `/opt/model/bandit_feedback.csv` avec le modèle appris dans `/opt/model/bandit.json`. Pour générer une nouvelle simulation, remplacer `--dataset-in ...` par `--episodes-per-profile 240`. Le gateway charge le modèle, puis l'état persistant en base prend le relais s'il existe. Le workflow GitHub Actions exécute aussi les tests unitaires et une comparaison plus courte sur chaque push à une branche `codex/**` dès que le workflow est présent dans la branche par défaut.
 
 ## Scénarios de démonstration
 
