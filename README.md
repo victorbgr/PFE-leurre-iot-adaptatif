@@ -44,9 +44,10 @@ Si le dépôt est déjà cloné, commencer à `docker compose up` depuis sa raci
 ## Ce qui est livré et ce qui est mesuré
 
 - **Par défaut :** Docker Compose lance deux brokers Mosquitto privés, les deux procédés, la passerelle, le pupitre visiteur, le poste défenseur et le client de démonstration. Les événements et mesures sont conservés dans le volume SQLite `journal`.
-- **Décision :** XGBoost est entraîné au build sur **640 traces synthétiques** ; ce ne sont pas des visites capturées. TreeSHAP explique certains scores. Les règles décident si l'on bascule ; les écritures vers la référence sont interdites, quel que soit le score.
+- **Décision de routage :** XGBoost est entraîné au build sur **640 traces synthétiques** ; ce ne sont pas des visites capturées. TreeSHAP explique certains scores. Les règles décident si l'on bascule ; les écritures vers la référence sont interdites, quel que soit le score.
+- **Choix du leurre :** un bandit contextuel de Thompson choisit entre inventaire, archives et console d'après le profil repéré au début de la session. Il apprend à partir d'une récompense simple : au moins deux interactions utiles après l'affichage du leurre. Le prototype est entraîné et évalué avec des visiteurs scriptés, pas avec des attaquants observés. [Méthode, export du jeu synthétique et résultats comparatifs](docs/bandit.md).
 - **Résultat sur 320 autres traces synthétiques :** à trois lectures, le modèle avec règles signale 186/240 sessions non normales contre 37/240 avec les règles seules, **mais aussi 16/80 sessions normales contre 3/80**. Ce n'est pas un taux de détection sur un réseau industriel.
-- **Options distinctes :** Node-RED compare les deux zones en lecture seule ; Chronos-2 prolonge une trajectoire sans commande ; Gemini peut reformuler des compteurs sur demande explicite. Le bandit est uniquement une expérience hors ligne. [Choix et commandes des options](docs/passation.md#6-ce-que-décide-chaque-brique).
+- **Options distinctes :** Node-RED compare les deux zones en lecture seule ; Chronos-2 prolonge une trajectoire sans commande ; Gemini peut reformuler des compteurs sur demande explicite. [Choix et commandes des options](docs/passation.md#6-ce-que-décide-chaque-brique).
 
 ## Pour aller directement au bon document
 
@@ -54,6 +55,7 @@ Si le dépôt est déjà cloné, commencer à `docker compose up` depuis sa raci
 |---|---|
 | Comment cela fonctionne, que doit-on à Matéo et où intervenir ? | [Dossier de passation](docs/passation.md) · [architecture et isolation](docs/architecture.md) |
 | D'où viennent les 640 exemples ? Comment reproduire les chiffres ? | [Protocole XGBoost et TreeSHAP](docs/evaluation.md) · [figure des résultats](docs/resultats.svg) |
+| Comment le projet choisit-il un leurre et apprend-il des visites ? | [Bandit contextuel, données synthétiques et scénarios](docs/bandit.md) |
 | Quel format utilisent les événements ? Que lit l'écran ? | [Contrat MQTT/SQLite](docs/interfaces.md) · [guide du poste défenseur](docs/demonstration-visuelle.md) |
 | Que montrer en trois minutes sans rien installer ? | [Vidéo d'une séance](docs/demo-jury.webm) · [rapport de cette même séance](docs/exemple-incident.md) · [guide jury](docs/jury.md) |
 

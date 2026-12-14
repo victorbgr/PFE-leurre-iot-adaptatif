@@ -12,8 +12,9 @@ import time
 from paho.mqtt.client import topic_matches_sub
 
 from lab.backends import BackendFeeds
+from lab.bandit import ContextualBandit
 from lab.brain import prepare_model
-from lab.contract import CATALOG, CHECK, CONTROL, DESK_PREFIX, TELEMETRY
+from lab.contract import BAIT, CATALOG, CHECK, CONTROL, DESK_PREFIX, TELEMETRY
 from lab.mqtt_wire import Fields, ProtocolError, connect_fields, packet, read_packet, subscriptions, text
 from lab.session import FILTERS, Session, catalog
 from lab.store import Store, db_path
@@ -23,12 +24,12 @@ READINGS = {topic for topic in FILTERS if topic_matches_sub(topic, TELEMETRY)}
 
 
 class Peer:
-    def __init__(self, writer, label):
+    def __init__(self, writer, label, bandit):
         clean = re.sub("[^a-zA-Z0-9_.-]", "_", label)[:48] or "client"
         self.name = f"{clean}-{secrets.token_hex(3)}"
         self.writer = writer
         self.filters = set()
-        self.session = Session()
+        self.session = Session(bandit)
 
     def emit(self, name, payload, retained=False):
         if self.writer.is_closing():
@@ -42,6 +43,10 @@ class Peer:
 class Gateway:
     def __init__(self, store):
         self.store = store
+        self.bandit = ContextualBandit.from_file(os.getenv("LAB_BANDIT_MODEL"))
+        saved = self.store.load_bandit_state()
+        if saved:
+            self.bandit.load_state(saved)
         self.run = None
         self.in_demo = False
         self.at_desk = False
@@ -65,7 +70,14 @@ class Gateway:
         self.store.event(self.run, peer.name, observation)
         if (observation.route == "clone" and (observation.switched or previous != observation.profile)
                 and CATALOG in peer.filters):
-            peer.emit(CATALOG, catalog(observation.profile, observation.route))
+            peer.emit(CATALOG, catalog(observation.profile, observation.route, peer.session.lure))
+            peer.session.expose_lure()
+        elif action == "subscribe" and topic == CATALOG \
+                and observation.route == "clone" and observation.reply:
+            peer.session.expose_lure()
+        if observation.bandit_feedback:
+            self.store.bandit_event(self.run, peer.name, observation.bandit_feedback, observation.ts)
+            self.store.save_bandit_state(self.bandit.export_state())
         return observation
 
     def sample(self, zone, sample):
@@ -149,7 +161,7 @@ class Gateway:
                     self.at_desk = desk
                 finally:
                     self.starting = False
-            peer = Peer(writer, label)
+            peer = Peer(writer, label, self.bandit)
             self.peers.add(peer)
             self.record(peer, "connect")
             writer.write(packet(0x20, b"\x00\x00"))

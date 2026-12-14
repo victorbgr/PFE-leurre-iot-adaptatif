@@ -30,8 +30,16 @@ class Store:
               id INTEGER PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs, ts REAL NOT NULL,
               zone TEXT NOT NULL, temperature REAL NOT NULL, pressure REAL NOT NULL,
               valve_open INTEGER NOT NULL, status TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS bandit_feedback(
+              id INTEGER PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs, ts REAL NOT NULL,
+              session TEXT NOT NULL, profile TEXT NOT NULL, arm TEXT NOT NULL,
+              followups INTEGER NOT NULL, reward INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS bandit_state(
+              profile TEXT NOT NULL, arm TEXT NOT NULL, alpha REAL NOT NULL, beta REAL NOT NULL,
+              PRIMARY KEY(profile,arm));
             CREATE INDEX IF NOT EXISTS events_run ON events(run_id,id);
             CREATE INDEX IF NOT EXISTS samples_run ON samples(run_id,zone,id);
+            CREATE INDEX IF NOT EXISTS bandit_feedback_run ON bandit_feedback(run_id,id);
         """)
 
     def begin(self, mode, ts=None):
@@ -58,6 +66,25 @@ class Store:
                VALUES (?,?,?,?,?,?,?)""",
             (run, time.time() if ts is None else ts, zone, sample.temperature,
              sample.pressure, int(sample.valve_open), sample.status))
+
+    def bandit_event(self, run, session, feedback, ts=None):
+        self.db.execute(
+            """INSERT INTO bandit_feedback(run_id,ts,session,profile,arm,followups,reward)
+               VALUES (?,?,?,?,?,?,?)""",
+            (run, time.time() if ts is None else ts, session, feedback["profile"],
+             feedback["arm"], feedback["followups"], feedback["reward"]))
+
+    def load_bandit_state(self):
+        rows = self.db.execute("SELECT profile,arm,alpha,beta FROM bandit_state").fetchall()
+        return {profile: {arm: [alpha, beta]} for profile, arm, alpha, beta in rows}
+
+    def save_bandit_state(self, state):
+        rows = [(profile, arm, pair[0], pair[1])
+                for profile, arms in state.items() for arm, pair in arms.items()]
+        self.db.executemany(
+            """INSERT INTO bandit_state(profile,arm,alpha,beta) VALUES (?,?,?,?)
+               ON CONFLICT(profile,arm) DO UPDATE SET alpha=excluded.alpha,beta=excluded.beta""",
+            rows)
 
     def close(self):
         self.db.close()

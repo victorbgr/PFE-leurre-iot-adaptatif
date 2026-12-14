@@ -10,6 +10,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 FROM mqtt-deps AS core
 COPY lab ./lab
 COPY experiments ./experiments
+RUN mkdir -p /opt/model && python -m experiments.bandit \
+    --episodes-per-pair 80 --evaluation-per-profile 100 \
+    --dataset-out /opt/model/bandit_feedback.csv \
+    --model-out /opt/model/bandit.json > /opt/model/bandit_evaluation.json
 USER 10001:10001
 
 FROM mqtt-deps AS ml-deps
@@ -20,7 +24,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
 FROM ml-deps AS core-ml
 COPY --from=core /app/lab ./lab
 COPY --from=core /app/experiments ./experiments
-RUN mkdir /opt/model && python -m experiments.brain_eval --save-model /opt/model/brain.ubj \
+COPY --from=core /opt/model/bandit.json /opt/model/bandit.json
+COPY --from=core /opt/model/bandit_evaluation.json /opt/model/bandit_evaluation.json
+RUN mkdir -p /opt/model && python -m experiments.brain_eval --save-model /opt/model/brain.ubj \
     --json /opt/model/evaluation.json
 USER 10001:10001
 

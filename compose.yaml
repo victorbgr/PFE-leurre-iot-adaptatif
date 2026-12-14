@@ -63,6 +63,7 @@ services:
     environment:
       LAB_DB: /data/lab.sqlite3
       LAB_MODEL: "${LAB_MODEL_PATH-/opt/model/brain.ubj}"
+      LAB_BANDIT_MODEL: /opt/model/bandit.json
     volumes: [journal:/data]
     command: [python, -m, lab.gateway]
     healthcheck:

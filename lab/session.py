@@ -7,6 +7,7 @@ import time
 from dataclasses import dataclass
 
 from lab import brain
+from lab.bandit import ContextualBandit, PROFILE_BASELINE
 from lab.contract import ARCHIVES, BAIT, BASE, CATALOG, CHECK, CONTROL, TELEMETRY
 from lab.plant import parse_command
 from lab.workshop_content import SHEET_BY_TOPIC, datasheet, inventory
@@ -16,12 +17,13 @@ FILTERS = frozenset((TELEMETRY, CATALOG, BAIT, CONTROL, ARCHIVES, *SHEET_BY_TOPI
                      "factory/machinery/+/telemetry", "factory/machinery/+/+", BASE + "/#"))
 
 
-def catalog(profile, route):
+def catalog(profile, route, lure=None):
     entry = {"machine": "Chaudiere B-01", "telemetry": TELEMETRY, "assets": inventory()}
     if route == "clone":
-        if profile == "credentials":
+        lure = lure or PROFILE_BASELINE.get(profile, "inventaire")
+        if lure == "archives":
             entry.update(service="Archives de maintenance", document=BAIT)
-        elif profile == "control":
+        elif lure == "console":
             entry.update(service="Console de conduite", control=CONTROL)
         else:
             entry.update(service="Inventaire de ligne", equipment=["B-01", "P-01", "V-01"])
@@ -40,15 +42,30 @@ class Observation:
     latency_ms: float
     effect: str = ""
     reply: bytes | None = None
+    lure: str = ""
+    bandit_feedback: dict | None = None
 
 
 class Session:
-    def __init__(self):
+    def __init__(self, bandit=None):
         self.route = "real"
         self.profile = "normal"
         self.history = []
         self.marker = None
         self.explicit = None
+        self.bandit = bandit or ContextualBandit()
+        self.lure = None
+        self.lure_profile = None
+        self.lure_exposed = False
+        self.followups = 0
+        self.feedback_recorded = False
+
+    def expose_lure(self):
+        if self.lure is not None:
+            self.lure_exposed = True
+
+    def catalog_reply(self, profile, route):
+        return catalog(profile, route, self.lure)
 
     def observe(self, action, topic="", payload=b"", *, send_clone=None, on_switch=None, ts=None):
         ts = time.time() if ts is None else ts
@@ -69,8 +86,14 @@ class Session:
             reason = "Règle de sûreté : cette ressource n'existe que côté clone."
         if self.route == "clone":
             route = "clone"
+        if route == "clone" and self.lure is None:
+            self.lure_profile = profile
+            self.lure = self.bandit.choose(profile)
         out = Observation(ts, action, topic, profile, route, reason, self.route != route,
                           (time.perf_counter_ns() - start) / 1e6)
+        out.lure = self.lure or ""
+        if out.switched and self.lure:
+            out.reason += f" Présentation du clone choisie : {self.lure}."
         self.route, self.profile = route, profile
         if out.switched and on_switch:
             on_switch()
@@ -81,7 +104,7 @@ class Session:
                                     "marker": self.marker}).encode()
             out.effect = "marker_delivered"
         elif action == "subscribe" and topic == CATALOG:
-            out.reply = catalog(profile, route)
+            out.reply = self.catalog_reply(profile, route)
         elif action == "subscribe" and topic in SHEET_BY_TOPIC:
             out.reply = json.dumps(datasheet(SHEET_BY_TOPIC[topic])).encode()
         elif action == "subscribe" and topic == ARCHIVES:
@@ -97,4 +120,23 @@ class Session:
                     out.effect = "clone_command"
             elif topic == CHECK and self.marker and hmac.compare_digest(payload, self.marker.encode()):
                 out.effect = "marker_matched"
+
+        # Count useful visitor actions only after the selected exhibit has
+        # actually been exposed. The first routing trigger is never a reward.
+        if self.lure_exposed and route == "clone":
+            if action == "subscribe" and topic in (set(SHEET_BY_TOPIC) | {BAIT, ARCHIVES, TELEMETRY}):
+                self.followups += 1
+            elif action == "publish" and out.effect in {"marker_matched", "clone_command"}:
+                self.followups += 1
+
+        if action == "disconnect" and self.lure and self.lure_exposed and not self.feedback_recorded:
+            reward = int(self.followups >= 2)
+            self.bandit.update(self.lure_profile, self.lure, reward)
+            out.bandit_feedback = {
+                "profile": self.lure_profile,
+                "arm": self.lure,
+                "followups": self.followups,
+                "reward": reward,
+            }
+            self.feedback_recorded = True
         return out
